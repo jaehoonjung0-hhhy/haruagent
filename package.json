@@ -1,0 +1,21 @@
+{
+  "name": "haruagent-fullstack",
+  "version": "1.0.0",
+  "description": "하루에이전트 — Google 캘린더 양방향 연동 · Gemini AI 타임 코치 · 자동 브리핑/리포트 서버",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-session": "^1.18.1",
+    "googleapis": "^144.0.0",
+    "node-cron": "^3.0.3"
+  }
+}

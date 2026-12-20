@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>하루에이전트 — AI 타임 코치</title>
+  <link rel="manifest" href="/manifest.json" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Inter"', '"Noto Sans KR"', 'system-ui', '-apple-system', 'sans-serif'] },
+          colors: {
+            brand: { 50: '#F2F2FD', 100: '#E6E6FB', 200: '#CECEF7', 500: '#5B5BD6', 600: '#4A4AC2', 700: '#3D3DA8' },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; background-color: #F7F8FC; color: #18181B; overflow-x: hidden; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .scroll-thin::-webkit-scrollbar { width: 5px; }
+    .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: #E2E8F0; border-radius: 99px; }
+    @keyframes slideUp { from { transform: translateY(100%); opacity: 0.7; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes msgIn { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes toastIn { from { transform: translate(-50%, 16px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+    .sheet-enter { animation: slideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .backdrop-enter { animation: fadeIn 0.18s ease-out forwards; }
+    .msg-enter { animation: msgIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .toast-enter { animation: toastIn 0.22s ease-out forwards; }
+    @media (min-width: 768px) {
+      @keyframes modalPop { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+      .sheet-enter { animation: modalPop 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .spin { animation: spin 0.9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="font-sans antialiased">
+  <div id="app" class="flex flex-col h-[100dvh] max-w-6xl mx-auto bg-white md:bg-[#F7F8FC] md:px-4 md:py-3">
+
+    <!-- Header -->
+    <header class="shrink-0 bg-white border-b border-slate-100 md:rounded-2xl md:border md:shadow-sm px-3.5 py-2.5 flex items-center justify-between gap-2 z-20">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-brand-500 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-[15px] font-bold text-slate-900 leading-tight truncate">하루에이전트</h1>
+          <p id="headerDateLabel" class="text-[11px] font-medium text-slate-500 leading-tight"></p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="refreshBtn" type="button" aria-label="새로고침" class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 active:scale-95 transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+        </button>
+        <button id="todayBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-brand-600 bg-brand-50 hover:bg-brand-100 active:scale-95 transition">
+          오늘
+        </button>
+        <button id="syncStatusBtn" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 active:scale-95 transition">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-slate-300"></span>
+          <span id="syncLabel" class="hidden sm:inline text-xs font-medium text-slate-700">확인 중</span>
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-slate-500"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Week Strip -->
+    <div class="shrink-0 bg-white border-b border-slate-100 md:mt-2.5 md:rounded-2xl md:border md:shadow-sm px-2.5 py-2 z-10">
+      <div class="flex items-center justify-between gap-1">
+        <button id="prevWeekBtn" type="button" aria-label="이전 주" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 active:scale-95 transition shrink-0">
+          <i data-lucide="chevron-left" class="w-4 h-4"></i>
+        </button>
+        <div id="weekStrip" class="grid grid-cols-7 gap-1 flex-1"></div>
+        <button id="nextWeekBtn" type="button" aria-label="다음 주" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 active:scale-95 transition shrink-0">
+          <i data-lucide="chevron-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 min-h-0 flex flex-col md:flex-row gap-3 md:mt-2.5 overflow-hidden relative">
+
+      <!-- Timeline -->
+      <section id="timelinePanel" class="flex-1 min-h-0 flex flex-col bg-white md:rounded-2xl md:border md:border-slate-200 md:shadow-sm overflow-hidden">
+        <div class="shrink-0 px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/60">
+          <div id="daySummary" class="text-xs font-medium text-slate-600 flex items-center gap-2 flex-wrap">불러오는 중...</div>
+          <button id="addEventTopBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-500 text-white text-xs font-semibold hover:bg-brand-600 active:scale-95 transition shrink-0">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>추가</span>
+          </button>
+        </div>
+
+        <div id="timelineScroll" class="flex-1 overflow-y-auto scroll-thin relative px-2 sm:px-3 pt-2 pb-20 md:pb-4">
+          <div id="timelineGrid" class="relative" style="height: 1088px;"></div>
+        </div>
+      </section>
+
+      <!-- Right Column: AI Coach / Report -->
+      <aside id="sidePanel" class="hidden md:flex md:w-[360px] lg:w-[400px] shrink-0 min-h-0 flex-col bg-white md:rounded-2xl md:border md:border-slate-200 md:shadow-sm overflow-hidden">
+        <div class="hidden md:flex p-2 border-b border-slate-100 gap-1 shrink-0 bg-slate-50/50">
+          <button type="button" data-side-tab="coach" class="side-tab-btn flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5">
+            <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
+            <span>AI 코치</span>
+          </button>
+          <button type="button" data-side-tab="report" class="side-tab-btn flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5">
+            <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
+            <span>리포트</span>
+          </button>
+        </div>
+
+        <!-- Coach View -->
+        <div id="coachView" class="flex-1 min-h-0 flex flex-col">
+          <div class="shrink-0 px-3 pt-2.5 pb-2 border-b border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-white">
+            <button type="button" data-routine="morning" class="routine-btn shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 active:scale-95 transition">☀️ 아침 브리핑</button>
+            <button type="button" data-routine="evening" class="routine-btn shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 active:scale-95 transition">🌙 하루 회고</button>
+            <button type="button" data-routine="weekly" class="routine-btn shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-brand-50 text-brand-700 border border-brand-200 hover:bg-brand-100 active:scale-95 transition">📊 주간 정리</button>
+            <button type="button" data-routine="monthly" class="routine-btn shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 active:scale-95 transition">🗓️ 월간 정리</button>
+          </div>
+
+          <div id="chatMessages" class="flex-1 overflow-y-auto scroll-thin px-3.5 py-3 space-y-3 bg-[#F9FAFD]"></div>
+
+          <div class="shrink-0 p-2.5 bg-white border-t border-slate-100">
+            <form id="coachForm" class="flex items-center gap-2">
+              <input id="coachInput" type="text" autocomplete="off" placeholder="예) 빈 시간에 공부할 생각이야 / 다 끝냈어"
+                class="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[13px] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 focus:bg-white transition" />
+              <button id="coachSendBtn" type="submit" aria-label="보내기" class="w-10 h-10 rounded-xl bg-brand-500 text-white hover:bg-brand-600 active:scale-95 transition flex items-center justify-center shrink-0 shadow-sm disabled:opacity-50">
+                <i data-lucide="arrow-up" class="w-4.5 h-4.5"></i>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Report View -->
+        <div id="reportView" class="hidden flex-1 overflow-y-auto scroll-thin p-3.5 pb-6"></div>
+      </aside>
+    </main>
+
+    <!-- Mobile Bottom Nav -->
+    <nav class="md:hidden shrink-0 bg-white border-t border-slate-200 px-2 pt-1.5 pb-1.5 safe-bottom z-20">
+      <div class="grid grid-cols-3 gap-1">
+        <button type="button" data-mobile-tab="coach" class="mobile-tab-btn py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition">
+          <i data-lucide="message-circle" class="w-5 h-5"></i>
+          <span class="text-[11px] font-semibold">AI 코치</span>
+        </button>
+        <button type="button" data-mobile-tab="timeline" class="mobile-tab-btn py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition">
+          <i data-lucide="calendar-days" class="w-5 h-5"></i>
+          <span class="text-[11px] font-semibold">타임라인</span>
+        </button>
+        <button type="button" data-mobile-tab="report" class="mobile-tab-btn py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition">
+          <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+          <span class="text-[11px] font-semibold">리포트</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="modalRoot" class="hidden fixed inset-0 z-50 flex items-end md:items-center justify-center">
+    <div id="modalBackdrop" class="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] backdrop-enter"></div>
+    <div id="modalCard" class="relative w-full md:max-w-md max-h-[90dvh] bg-white rounded-t-3xl md:rounded-2xl shadow-2xl overflow-hidden flex flex-col sheet-enter">
+      <div class="md:hidden pt-2.5 pb-1 flex justify-center shrink-0"><div class="w-10 h-1 rounded-full bg-slate-200"></div></div>
+      <div id="modalBody" class="p-4 sm:p-5 overflow-y-auto safe-bottom"></div>
+    </div>
+  </div>
+
+  <!-- Toast Root -->
+  <div id="toastRoot" class="pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2"></div>
+
+  <script>
+    (() => {
+      const START_HOUR = 7;
+      const END_HOUR = 23;
+      const HOUR_HEIGHT = 64;
+      const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+      const CALENDARS = {
+        primary: { id: 'primary', name: '내 캘린더',   color: '#3B82F6', bg: '#EFF6FF', border: '#BFDBFE', text: '#1E40AF' },
+        work:    { id: 'work',    name: '업무',        color: '#10B981', bg: '#ECFDF5', border: '#A7F3D0', text: '#065F46' },
+        study:   { id: 'study',   name: '공부 · 집중', color: '#5B5BD6', bg: '#F2F2FD', border: '#CECEF7', text: '#3D3DA8' },
+        workout: { id: 'workout', name: '운동 · 건강', color: '#F59E0B', bg: '#FFFBEB', border: '#FDE68A', text: '#92400E' },
+      };
+
+      function getTodayKstStr() {
+        return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
+      }
+      function getNowMinutesKst() {
+        const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+        const [h, m] = parts.split(':').map(Number);
+        return h * 60 + m;
+      }
+      function parseDateStr(str) { const [y, m, d] = str.split('-').map(Number); return new Date(y, m - 1, d); }
+      function formatDateStr(dt) { return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`; }
+      function addDays(str, delta) { const dt = parseDateStr(str); dt.setDate(dt.getDate() + delta); return formatDateStr(dt); }
+      function getWeekDates(anchor) {
+        const dt = parseDateStr(anchor);
+        const day = dt.getDay();
+        dt.setDate(dt.getDate() + (day === 0 ? -6 : 1 - day));
+        return Array.from({ length: 7 }, (_, i) => { const d = new Date(dt); d.setDate(dt.getDate() + i); return formatDateStr(d); });
+      }
+      function minToTime(min) {
+        const c = Math.max(0, Math.min(24 * 60, Math.round(min)));
+        return `${String(Math.floor(c / 60)).padStart(2, '0')}:${String(c % 60).padStart(2, '0')}`;
+      }
+      function timeToMin(hhmm) { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; }
+      function formatDuration(mins) {
+        const h = Math.floor(mins / 60), m = mins % 60;
+        if (h === 0) return `${m}분`;
+        if (m === 0) return `${h}시간`;
+        return `${h}시간 ${m}분`;
+      }
+      function formatKoreanDate(str) {
+        const dt = parseDateStr(str);
+        return `${dt.getFullYear()}년 ${dt.getMonth() + 1}월 ${dt.getDate()}일 (${DAY_NAMES[dt.getDay()]})`;
+      }
+      function isoToLocalDateAndMin(iso) {
+        const d = new Date(iso);
+        const dateStr = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(d);
+        const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+        const [h, m] = hm.split(':').map(Number);
+        return { date: dateStr, min: h * 60 + m };
+      }
+      function localToIso(dateStr, mins) {
+        const h = String(Math.floor(mins / 60)).padStart(2, '0');
+        const m = String(mins % 60).padStart(2, '0');
+        return `${dateStr}T${h}:${m}:00+09:00`;
+      }
+      function nowTimeKorean() {
+        const d = new Date();
+        const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', hour12: false }).format(d));
+        const m = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', minute: '2-digit' }).format(d);
+        return `${h < 12 ? '오전' : '오후'} ${String(h % 12 || 12).padStart(2, '0')}:${m}`;
+      }
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+      }
+      function escapeAttr(str) { return escapeHtml(str); }
+      function uid() { return 'm_' + Math.random().toString(36).slice(2, 9); }
+
+      // ----------------------------
+      // App State (Live from Server!)
+      // ----------------------------
+      const TODAY_STR = getTodayKstStr();
+      const state = {
+        selectedDate: TODAY_STR,
+        mobileTab: 'coach',
+        sideTab: 'coach',
+        reportPeriod: 'weekly',
+        googleConnected: false,
+        hasGeminiKey: false,
+        loadingEvents: false,
+        aiBusy: false,
+        events: [], // normalized { id, title, date, startMin, durationMin, category, status, htmlLink }
+        messages: [
+          {
+            id: 'init',
+            role: 'ai',
+            time: nowTimeKorean(),
+            text: '안녕하세요! 실제 Google 캘린더와 Gemini AI에 연결된 하루에이전트예요.\n위쪽 버튼으로 아침 브리핑, 하루 회고, 주간·월간 정리를 바로 시작하거나 편하게 말을 걸어 주세요.',
+            proposedAction: null,
+          },
+        ],
+      };
+
+      // ----------------------------
+      // Live API Calls
+      // ----------------------------
+      async function checkHealth() {
+        try {
+          const res = await fetch('/api/health');
+          const data = await res.json();
+          state.googleConnected = Boolean(data.googleConnected);
+          state.hasGeminiKey = Boolean(data.hasGeminiKey);
+        } catch {
+          state.googleConnected = false;
+        }
+        renderHeader();
+      }
+
+      async function fetchMonthEvents(anchorDateStr) {
+        if (!state.googleConnected) {
+          state.events = [];
+          render();
+          return;
+        }
+        state.loadingEvents = true;
+        renderHeader();
+        const dt = parseDateStr(anchorDateStr);
+        const start = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-01T00:00:00+09:00`;
+        const lastDay = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
+        const end = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}T23:59:59+09:00`;
+        try {
+          const res = await fetch(`/api/calendar/events?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`);
+          if (!res.ok) throw new Error('캘린더 불러오기 실패');
+          const data = await res.json();
+          state.events = (data.events || []).map(ev => {
+            const s = isoToLocalDateAndMin(ev.start);
+            const e = isoToLocalDateAndMin(ev.end);
+            const dur = Math.max(15, (e.date === s.date ? e.min - s.min : 60));
+            return {
+              id: ev.id,
+              title: ev.title,
+              date: s.date,
+              startMin: s.min,
+              durationMin: dur,
+              category: ev.category || 'primary',
+              status: ev.status || 'planned',
+              htmlLink: ev.htmlLink || '',
+            };
+          });
+        } catch (err) {
+          showToast('캘린더 일정을 가져오지 못했어요: ' + err.message);
+        } finally {
+          state.loadingEvents = false;
+          render();
+        }
+      }
+
+      async function sendCoachRequest(mode = 'chat', message = '') {
+        if (state.aiBusy) return;
+        if (message) {
+          state.messages.push({ id: uid(), role: 'user', time: nowTimeKorean(), text: message, proposedAction: null });
+        }
+        state.aiBusy = true;
+        renderCoach();
+
+        try {
+          const res = await fetch('/api/coach', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode, message }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'AI 응답 실패');
+          state.messages.push({
+            id: uid(),
+            role: 'ai',
+            time: nowTimeKorean(),
+            text: data.reply || '응답이 비어 있어요.',
+            proposedAction: data.proposedAction || null,
+          });
+        } catch (err) {
+          state.messages.push({
+            id: uid(),
+            role: 'ai',
+            time: nowTimeKorean(),
+            text: `오류가 발생했어요: ${err.message}`,
+            proposedAction: null,
+          });
+        } finally {
+          state.aiBusy = false;
+          renderCoach();
+        }
+      }
+
+      async function applyCoachAction(action) {
+        try {
+          const res = await fetch('/api/coach/apply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || '반영 실패');
+          showToast('Google 캘린더에 반영했어요!');
+          await fetchMonthEvents(state.selectedDate);
+          state.messages.push({
+            id: uid(),
+            role: 'ai',
+            time: nowTimeKorean(),
+            text: `반영 완료했어요! Google 캘린더와 타임라인을 새로고침했습니다.`,
+            proposedAction: null,
+          });
+          renderCoach();
+        } catch (err) {
+          showToast('반영 실패: ' + err.message);
+        }
+      }
+
+      // ----------------------------
+      // UI Helpers
+      // ----------------------------
+      function showToast(msg) {
+        const root = document.getElementById('toastRoot');
+        root.innerHTML = '';
+        const el = document.createElement('div');
+        el.className = 'pointer-events-auto toast-enter px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs font-medium shadow-lg max-w-[92vw]';
+        el.textContent = msg;
+        root.appendChild(el);
+        setTimeout(() => { if (el.parentNode) el.remove(); }, 2800);
+      }
+
+      function openModal(html, onMount) {
+        const root = document.getElementById('modalRoot');
+        const body = document.getElementById('modalBody');
+        body.innerHTML = html;
+        root.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons({ root: body });
+        if (onMount) onMount(body);
+      }
+      function closeModal() {
+        document.getElementById('modalRoot').classList.add('hidden');
+        document.getElementById('modalBody').innerHTML = '';
+      }
+      document.getElementById('modalBackdrop').addEventListener('click', closeModal);
+
+      function getDayEvents(dateStr) {
+        return state.events.filter(e => e.date === dateStr).sort((a, b) => a.startMin - b.startMin);
+      }
+
+      function layoutOverlaps(events) {
+        if (!events.length) return [];
+        const sorted = events.map(e => ({ ...e, endMin: e.startMin + e.durationMin })).sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
+        const clusters = [];
+        let cur = [], end = -1;
+        for (const ev of sorted) {
+          if (!cur.length || ev.startMin < end) { cur.push(ev); end = Math.max(end, ev.endMin); }
+          else { clusters.push(cur); cur = [ev]; end = ev.endMin; }
+        }
+        if (cur.length) clusters.push(cur);
+        const out = [];
+        for (const cl of clusters) {
+          const cols = [];
+          for (const ev of cl) {
+            let placed = false;
+            for (let i = 0; i < cols.length; i++) {
+              if (cols[i][cols[i].length - 1].endMin <= ev.startMin) { cols[i].push(ev); ev._col = i; placed = true; break; }
+            }
+            if (!placed) { ev._col = cols.length; cols.push([ev]); }
+          }
+          for (const ev of cl) { ev._cols = cols.length; out.push(ev); }
+        }
+        return out;
+      }
+
+      // ----------------------------
+      // Renderers
+      // ----------------------------
+      function renderHeader() {
+        document.getElementById('headerDateLabel').textContent = formatKoreanDate(state.selectedDate);
+        document.getElementById('syncDot').className = `w-2 h-2 rounded-full ${state.googleConnected ? 'bg-emerald-500' : 'bg-rose-400'}`;
+        document.getElementById('syncLabel').textContent = state.googleConnected ? 'Google 연결됨' : '연결 필요';
+        const icon = document.querySelector('#refreshBtn i, #refreshBtn svg');
+        if (icon) icon.classList.toggle('spin', state.loadingEvents);
+      }
+
+      function renderWeekStrip() {
+        const strip = document.getElementById('weekStrip');
+        const week = getWeekDates(state.selectedDate);
+        strip.innerHTML = week.map(dateStr => {
+          const dt = parseDateStr(dateStr);
+          const dIdx = dt.getDay();
+          const isSel = dateStr === state.selectedDate;
+          const isToday = dateStr === TODAY_STR;
+          const count = getDayEvents(dateStr).length;
+          const dayCol = dIdx === 0 ? 'text-rose-500' : dIdx === 6 ? 'text-blue-500' : 'text-slate-400';
+          return `
+            <button type="button" data-date="${dateStr}"
+              class="week-day-btn flex flex-col items-center justify-center py-1.5 rounded-xl transition active:scale-95 ${
+                isSel ? 'bg-brand-500 text-white shadow-sm' : isToday ? 'bg-brand-50 text-brand-700' : 'hover:bg-slate-100 text-slate-700'
+              }">
+              <span class="text-[10px] font-medium ${isSel ? 'text-brand-100' : dayCol}">${DAY_NAMES[dIdx]}</span>
+              <span class="text-[14px] font-bold leading-snug mt-0.5">${dt.getDate()}</span>
+              <span class="h-1.5 flex items-center justify-center gap-0.5 mt-0.5">
+                ${count > 0 ? `<span class="w-1 h-1 rounded-full ${isSel ? 'bg-white' : 'bg-brand-500'}"></span>` : ''}
+                ${count > 1 ? `<span class="w-1 h-1 rounded-full ${isSel ? 'bg-white/70' : 'bg-brand-200'}"></span>` : ''}
+              </span>
+            </button>
+          `;
+        }).join('');
+        strip.querySelectorAll('.week-day-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const prevMonth = state.selectedDate.slice(0, 7);
+            state.selectedDate = btn.dataset.date;
+            if (state.selectedDate.slice(0, 7) !== prevMonth) fetchMonthEvents(state.selectedDate);
+            else render();
+          });
+        });
+      }
+
+      function renderTimeline() {
+        const events = getDayEvents(state.selectedDate);
+        const totalMin = events.reduce((s, e) => s + e.durationMin, 0);
+        const doneCnt = events.filter(e => e.status === 'done').length;
+        const missedCnt = events.filter(e => e.status === 'missed').length;
+        const freeMin = Math.max(0, (END_HOUR + 1 - START_HOUR) * 60 - totalMin);
+
+        document.getElementById('daySummary').innerHTML = !state.googleConnected
+          ? `<a href="/auth/google" class="text-brand-600 font-semibold hover:underline">Google 캘린더 연결하기 →</a>`
+          : `
+            <span class="font-semibold text-slate-800">일정 ${events.length}개</span>
+            <span class="text-slate-300">·</span>
+            <span class="text-emerald-700 font-medium">완료 ${doneCnt}</span>
+            ${missedCnt ? `<span class="text-slate-300">·</span><span class="text-rose-600 font-medium">미룸 ${missedCnt}</span>` : ''}
+            <span class="text-slate-300">·</span>
+            <span class="text-slate-500">빈 시간 ${formatDuration(freeMin)}</span>
+          `;
+
+        const grid = document.getElementById('timelineGrid');
+        grid.style.height = `${(END_HOUR - START_HOUR + 1) * HOUR_HEIGHT}px`;
+        let html = '';
+        for (let h = START_HOUR; h <= END_HOUR; h++) {
+          const top = (h - START_HOUR) * HOUR_HEIGHT;
+          html += `
+            <div class="absolute left-0 right-0 flex items-start group" style="top:${top}px; height:${HOUR_HEIGHT}px;">
+              <div class="w-14 sm:w-16 pr-2 -mt-2 text-right text-[11px] font-medium ${h === 12 || h === 18 ? 'text-slate-600 font-semibold' : 'text-slate-400'} shrink-0 select-none">
+                ${String(h).padStart(2, '0')}:00
+              </div>
+              <div class="flex-1 h-full border-t border-slate-100 relative">
+                <button type="button" data-hour="${h}" class="slot-add-btn absolute inset-0 w-full h-full text-left px-2 hover:bg-brand-50/50 transition rounded-r-lg">
+                  <span class="opacity-0 group-hover:opacity-100 text-[11px] font-medium text-brand-500 transition flex items-center gap-1 pt-1">+ ${String(h).padStart(2, '0')}:00 추가</span>
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        if (state.selectedDate === TODAY_STR) {
+          const nowMin = getNowMinutesKst();
+          if (nowMin >= START_HOUR * 60 && nowMin <= (END_HOUR + 1) * 60) {
+            const nowTop = ((nowMin - START_HOUR * 60) / 60) * HOUR_HEIGHT;
+            html += `
+              <div class="absolute left-12 sm:left-14 right-0 flex items-center z-20 pointer-events-none" style="top:${nowTop}px; transform:translateY(-50%);">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white shadow-sm shrink-0"></span>
+                <div class="h-[2px] flex-1 bg-rose-500"></div>
+              </div>
+            `;
+          }
+        }
+
+        const laidOut = layoutOverlaps(events);
+        const labelPx = window.matchMedia('(min-width: 640px)').matches ? 64 : 56;
+        for (const ev of laidOut) {
+          const cal = CALENDARS[ev.category] || CALENDARS.primary;
+          const sc = Math.max(START_HOUR * 60, ev.startMin);
+          const ec = Math.min((END_HOUR + 1) * 60, ev.startMin + ev.durationMin);
+          if (ec <= sc) continue;
+          const top = ((sc - START_HOUR * 60) / 60) * HOUR_HEIGHT + 2;
+          const height = Math.max(30, ((ec - sc) / 60) * HOUR_HEIGHT - 4);
+          const wPct = 100 / ev._cols;
+          const lPct = ev._col * wPct;
+          const isDone = ev.status === 'done';
+          const isMissed = ev.status === 'missed';
+
+          html += `
+            <div class="absolute z-10 pr-1"
+              style="top:${top}px; height:${height}px; left:calc(${labelPx}px + (100% - ${labelPx}px) * ${lPct / 100}); width:calc((100% - ${labelPx}px) * ${wPct / 100} - 4px);">
+              <div role="button" tabindex="0" data-ev-id="${escapeAttr(ev.id)}"
+                class="event-block h-full w-full rounded-xl border px-2.5 py-1.5 flex flex-col justify-start cursor-pointer shadow-sm hover:shadow transition overflow-hidden ${isDone ? 'opacity-65' : ''}"
+                style="background:${isMissed ? '#FFF1F2' : cal.bg}; border-color:${isMissed ? '#FECDD3' : cal.border}; border-left:4px solid ${isMissed ? '#E11D48' : cal.color};">
+                <div class="flex items-start justify-between gap-1.5 min-w-0">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <button type="button" data-toggle-done="${escapeAttr(ev.id)}"
+                        class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition ${isDone ? 'bg-slate-700 border-slate-700 text-white' : isMissed ? 'bg-rose-500 border-rose-500 text-white' : 'bg-white border-slate-300'}">
+                        ${isDone ? '<svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : isMissed ? '<span class="text-[9px] font-bold">!</span>' : ''}
+                      </button>
+                      <span class="text-[12.5px] font-semibold truncate ${isDone ? 'line-through text-slate-500' : isMissed ? 'text-rose-800' : 'text-slate-900'}">${escapeHtml(ev.title)}</span>
+                    </div>
+                    ${height >= 44 ? `<div class="text-[11px] font-medium mt-0.5 pl-[22px] truncate" style="color:${isMissed ? '#BE123C' : cal.text};">${minToTime(ev.startMin)}–${minToTime(ev.startMin + ev.durationMin)} · ${isMissed ? '미룸' : formatDuration(ev.durationMin)}</div>` : ''}
+                  </div>
+                  <span class="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/80 text-slate-600 border border-slate-200/70">G</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        grid.innerHTML = html;
+
+        grid.querySelectorAll('.slot-add-btn').forEach(btn => {
+          btn.addEventListener('click', () => openEventModal({ date: state.selectedDate, startMin: Number(btn.dataset.hour) * 60, durationMin: 60, category: 'study' }));
+        });
+        grid.querySelectorAll('.event-block').forEach(card => {
+          card.addEventListener('click', e => {
+            if (e.target.closest('[data-toggle-done]')) return;
+            const ev = state.events.find(x => x.id === card.dataset.evId);
+            if (ev) openEventModal(ev);
+          });
+        });
+        grid.querySelectorAll('[data-toggle-done]').forEach(btn => {
+          btn.addEventListener('click', async e => {
+            e.stopPropagation();
+            const ev = state.events.find(x => x.id === btn.dataset.toggleDone);
+            if (!ev) return;
+            const nextStatus = ev.status === 'done' ? 'planned' : 'done';
+            try {
+              const res = await fetch(`/api/calendar/events/${encodeURIComponent(ev.id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: nextStatus }),
+              });
+              if (!res.ok) throw new Error('상태 업데이트 실패');
+              ev.status = nextStatus;
+              render();
+              showToast(nextStatus === 'done' ? '완료로 표시했어요.' : '예정으로 되돌렸어요.');
+            } catch (err) {
+              showToast(err.message);
+            }
+          });
+        });
+      }
+
+      function renderCoach() {
+        const box = document.getElementById('chatMessages');
+        const sendBtn = document.getElementById('coachSendBtn');
+        if (sendBtn) sendBtn.disabled = state.aiBusy;
+
+        box.innerHTML = state.messages.map(m => {
+          const isAi = m.role === 'ai';
+          const act = isAi && m.proposedAction;
+          const actHtml = act ? `
+            <div class="mt-2">
+              <button type="button" data-apply-msg="${escapeAttr(m.id)}"
+                class="apply-action-btn px-3 py-1.5 rounded-xl text-[11.5px] font-semibold bg-brand-500 text-white hover:bg-brand-600 shadow-sm active:scale-95 transition">
+                ${escapeHtml(act.label || 'Google 캘린더에 반영')}
+              </button>
+            </div>` : '';
+
+          return `
+            <div class="msg-enter flex ${isAi ? 'justify-start' : 'justify-end'}">
+              <div class="max-w-[90%] ${isAi ? '' : 'text-right'}">
+                <div class="inline-block text-left rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-line shadow-sm ${
+                  isAi ? 'bg-white text-slate-800 border border-slate-200/80 rounded-tl-md' : 'bg-brand-500 text-white rounded-tr-md'
+                }">${escapeHtml(m.text)}</div>
+                ${actHtml}
+                <div class="text-[10px] text-slate-400 mt-1 px-1">${m.time}</div>
+              </div>
+            </div>
+          `;
+        }).join('') + (state.aiBusy ? `
+          <div class="msg-enter flex justify-start">
+            <div class="rounded-2xl px-3.5 py-2.5 text-xs text-slate-500 bg-white border border-slate-200/80 shadow-sm">
+              Gemini 코치가 일정을 살피는 중...
+            </div>
+          </div>` : '');
+
+        box.querySelectorAll('.apply-action-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const msg = state.messages.find(x => x.id === btn.dataset.applyMsg);
+            if (msg?.proposedAction) {
+              btn.disabled = true;
+              applyCoachAction(msg.proposedAction);
+            }
+          });
+        });
+
+        requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+      }
+
+      function renderReport() {
+        const container = document.getElementById('reportView');
+        const isWeekly = state.reportPeriod === 'weekly';
+        const weekSet = new Set(getWeekDates(state.selectedDate));
+        const filtered = state.events.filter(e => isWeekly ? weekSet.has(e.date) : e.date.slice(0, 7) === state.selectedDate.slice(0, 7));
+
+        const byCat = { work: 0, study: 0, workout: 0, primary: 0 };
+        let doneCount = 0, missedCount = 0, totalMin = 0;
+        for (const ev of filtered) {
+          if (ev.status === 'done') {
+            doneCount++;
+            totalMin += ev.durationMin;
+            byCat[ev.category] = (byCat[ev.category] || 0) + ev.durationMin;
+          } else if (ev.status === 'missed') {
+            missedCount++;
+          }
+        }
+        const rate = (doneCount + missedCount) > 0 ? Math.round((doneCount / (doneCount + missedCount)) * 100) : 0;
+        const denom = Math.max(1, totalMin);
+
+        container.innerHTML = `
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">${isWeekly ? '주간 리포트' : '월간 리포트'}</h2>
+              <p class="text-[11px] text-slate-500">실제 Google 캘린더 기록 집계</p>
+            </div>
+            <div class="flex p-0.5 rounded-lg bg-slate-100 text-[11px] font-semibold">
+              <button type="button" data-rep="weekly" class="px-2.5 py-1 rounded-md ${isWeekly ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}">주간</button>
+              <button type="button" data-rep="monthly" class="px-2.5 py-1 rounded-md ${!isWeekly ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}">월간</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 mb-4">
+            <div class="rounded-xl border border-slate-200 bg-white p-2.5 text-center">
+              <p class="text-[10px] text-slate-500 font-medium">완료 시간</p>
+              <p class="text-base font-bold text-slate-900 mt-0.5">${(totalMin / 60).toFixed(1)}h</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-white p-2.5 text-center">
+              <p class="text-[10px] text-slate-500 font-medium">실행률</p>
+              <p class="text-base font-bold text-brand-600 mt-0.5">${rate}%</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-white p-2.5 text-center">
+              <p class="text-[10px] text-slate-500 font-medium">미룸</p>
+              <p class="text-base font-bold ${missedCount ? 'text-rose-600' : 'text-emerald-600'} mt-0.5">${missedCount}건</p>
+            </div>
+          </div>
+
+          <div class="p-3.5 rounded-2xl border border-slate-200 bg-white space-y-2.5">
+            <h3 class="text-xs font-bold text-slate-800">카테고리별 완료 시간</h3>
+            ${Object.values(CALENDARS).map(cal => {
+              const mins = byCat[cal.id] || 0;
+              const pct = Math.round((mins / denom) * 100);
+              return `
+                <div class="flex items-center gap-2.5 text-xs">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${cal.color};"></span>
+                  <span class="w-20 text-slate-700 font-medium truncate">${cal.name}</span>
+                  <div class="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%; background:${cal.color};"></div></div>
+                  <span class="w-12 text-right font-semibold text-slate-800">${(mins / 60).toFixed(1)}h</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <button type="button" id="askAiReportBtn" class="mt-4 w-full h-10 rounded-xl bg-brand-50 text-brand-700 border border-brand-200 text-xs font-semibold hover:bg-brand-100 transition">
+            AI 코치에게 ${isWeekly ? '주간' : '월간'} 회고·조언 요청하기
+          </button>
+        `;
+
+        container.querySelectorAll('[data-rep]').forEach(btn => btn.addEventListener('click', () => {
+          state.reportPeriod = btn.dataset.rep;
+          renderReport();
+        }));
+        container.querySelector('#askAiReportBtn').addEventListener('click', () => {
+          state.mobileTab = 'coach';
+          state.sideTab = 'coach';
+          render();
+          sendCoachRequest(isWeekly ? 'weekly' : 'monthly', isWeekly ? '이번 주 정리하고 조언해줘' : '이번 달 정리하고 조언해줘');
+        });
+      }
+
+      function applyVisibility() {
+        const isMobile = !window.matchMedia('(min-width: 768px)').matches;
+        const timelinePanel = document.getElementById('timelinePanel');
+        const sidePanel = document.getElementById('sidePanel');
+        const coachView = document.getElementById('coachView');
+        const reportView = document.getElementById('reportView');
+        const activeRight = isMobile ? state.mobileTab : state.sideTab;
+
+        if (isMobile) {
+          timelinePanel.classList.toggle('hidden', state.mobileTab !== 'timeline');
+          sidePanel.classList.toggle('hidden', state.mobileTab === 'timeline');
+          sidePanel.classList.toggle('flex', state.mobileTab !== 'timeline');
+        } else {
+          timelinePanel.classList.remove('hidden');
+          sidePanel.classList.remove('hidden');
+          sidePanel.classList.add('flex');
+        }
+
+        coachView.classList.toggle('hidden', activeRight !== 'coach');
+        reportView.classList.toggle('hidden', activeRight !== 'report');
+
+        document.querySelectorAll('.side-tab-btn').forEach(btn => {
+          const active = btn.dataset.sideTab === state.sideTab;
+          btn.className = `side-tab-btn flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
+            active ? 'bg-white text-brand-600 shadow-sm border border-slate-200/70' : 'text-slate-500 hover:text-slate-800'
+          }`;
+        });
+        document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+          const active = btn.dataset.mobileTab === state.mobileTab;
+          btn.className = `mobile-tab-btn py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition ${
+            active ? 'text-brand-600 bg-brand-50' : 'text-slate-400 hover:text-slate-600'
+          }`;
+        });
+      }
+
+      function render() {
+        applyVisibility();
+        renderHeader();
+        renderWeekStrip();
+        renderTimeline();
+        renderCoach();
+        renderReport();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // ----------------------------
+      // Modals
+      // ----------------------------
+      function openEventModal(ev) {
+        const isEdit = Boolean(ev.id);
+        const startVal = minToTime(ev.startMin ?? 19 * 60);
+        const durVal = ev.durationMin ?? 60;
+        const catVal = ev.category ?? 'study';
+        const dateVal = ev.date ?? state.selectedDate;
+        const statusVal = ev.status ?? 'planned';
+
+        openModal(`
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-base font-bold text-slate-900">${isEdit ? 'Google 일정 수정' : '새 Google 일정'}</h3>
+            <button type="button" id="closeModalBtn" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <form id="eventForm" class="space-y-3.5">
+            <input id="evTitle" type="text" required value="${escapeAttr(ev.title || '')}" placeholder="일정 제목"
+              class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30" />
+            <div class="grid grid-cols-2 gap-2.5">
+              <input id="evDate" type="date" value="${dateVal}" class="w-full h-11 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+              <input id="evStart" type="time" step="900" value="${startVal}" class="w-full h-11 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm" />
+            </div>
+            <div class="grid grid-cols-4 gap-1.5" id="durPick">
+              ${[30, 60, 90, 120].map(m => `<button type="button" data-dur="${m}" class="py-2 rounded-xl text-xs font-semibold border transition ${durVal === m ? 'bg-brand-500 text-white border-brand-500' : 'border-slate-200 text-slate-700'}">${formatDuration(m)}</button>`).join('')}
+            </div>
+            <input id="evDur" type="hidden" value="${durVal}" />
+            <div class="grid grid-cols-2 gap-1.5" id="calPick">
+              ${Object.values(CALENDARS).map(c => `<button type="button" data-cal="${c.id}" class="px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-2 transition ${catVal === c.id ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-200 text-slate-700'}"><span class="w-2.5 h-2.5 rounded-full" style="background:${c.color};"></span><span>${c.name}</span></button>`).join('')}
+            </div>
+            <input id="evCal" type="hidden" value="${catVal}" />
+            ${isEdit ? `
+              <div class="grid grid-cols-3 gap-1.5" id="statusPick">
+                ${[['planned','예정'],['done','완료'],['missed','미룸']].map(([v, l]) => `<button type="button" data-st="${v}" class="py-2 rounded-xl text-xs font-semibold border transition ${statusVal === v ? 'bg-brand-50 text-brand-700 border-brand-300' : 'border-slate-200 text-slate-600'}">${l}</button>`).join('')}
+              </div>
+              <input id="evStatus" type="hidden" value="${statusVal}" />
+            ` : `<input id="evStatus" type="hidden" value="planned" />`}
+            <button type="submit" class="w-full h-11 rounded-xl bg-brand-500 text-white text-sm font-semibold hover:bg-brand-600 transition">
+              ${isEdit ? '저장 및 Google 반영' : 'Google 캘린더에 추가'}
+            </button>
+          </form>
+        `, body => {
+          body.querySelector('#closeModalBtn').addEventListener('click', closeModal);
+          body.querySelectorAll('#durPick button').forEach(b => b.addEventListener('click', () => {
+            body.querySelector('#evDur').value = b.dataset.dur;
+            body.querySelectorAll('#durPick button').forEach(x => { x.className = `py-2 rounded-xl text-xs font-semibold border transition ${x === b ? 'bg-brand-500 text-white border-brand-500' : 'border-slate-200 text-slate-700'}`; });
+          }));
+          body.querySelectorAll('#calPick button').forEach(b => b.addEventListener('click', () => {
+            body.querySelector('#evCal').value = b.dataset.cal;
+            body.querySelectorAll('#calPick button').forEach(x => { x.className = `px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-2 transition ${x === b ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-200 text-slate-700'}`; });
+          }));
+          body.querySelectorAll('#statusPick button').forEach(b => b.addEventListener('click', () => {
+            body.querySelector('#evStatus').value = b.dataset.st;
+            body.querySelectorAll('#statusPick button').forEach(x => { x.className = `py-2 rounded-xl text-xs font-semibold border transition ${x === b ? 'bg-brand-50 text-brand-700 border-brand-300' : 'border-slate-200 text-slate-600'}`; });
+          }));
+
+          body.querySelector('#eventForm').addEventListener('submit', async e => {
+            e.preventDefault();
+            const title = body.querySelector('#evTitle').value.trim();
+            const date = body.querySelector('#evDate').value || state.selectedDate;
+            const startMin = timeToMin(body.querySelector('#evStart').value || '19:00');
+            const durationMin = Number(body.querySelector('#evDur').value) || 60;
+            const category = body.querySelector('#evCal').value || 'study';
+            const status = body.querySelector('#evStatus').value || 'planned';
+            const startIso = localToIso(date, startMin);
+            const endIso = localToIso(date, startMin + durationMin);
+
+            try {
+              const url = isEdit ? `/api/calendar/events/${encodeURIComponent(ev.id)}` : '/api/calendar/events';
+              const res = await fetch(url, {
+                method: isEdit ? 'PATCH' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, startIso, endIso, category, status }),
+              });
+              if (!res.ok) throw new Error('저장 실패');
+              closeModal();
+              showToast('Google 캘린더에 저장했어요!');
+              await fetchMonthEvents(date);
+            } catch (err) {
+              showToast('오류: ' + err.message);
+            }
+          });
+        });
+      }
+
+      function openSyncModal() {
+        openModal(`
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-base font-bold text-slate-900">연동 상태 · 설정</h3>
+            <button type="button" id="closeModalBtn" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <div class="space-y-2.5 text-xs mb-4">
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+              <span class="font-semibold text-slate-700">Google 캘린더</span>
+              <span class="font-bold ${state.googleConnected ? 'text-emerald-600' : 'text-rose-500'}">${state.googleConnected ? '연결됨' : '연결 안 됨'}</span>
+            </div>
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+              <span class="font-semibold text-slate-700">Gemini AI 키</span>
+              <span class="font-bold ${state.hasGeminiKey ? 'text-emerald-600' : 'text-rose-500'}">${state.hasGeminiKey ? '인식됨' : '미설정'}</span>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            ${state.googleConnected
+              ? `<button type="button" id="logoutBtn" class="flex-1 h-10 rounded-xl border border-rose-200 bg-rose-50 text-xs font-semibold text-rose-600">연결 해제</button>`
+              : `<a href="/auth/google" class="flex-1 h-10 rounded-xl bg-brand-500 text-white text-xs font-semibold flex items-center justify-center">Google 연결하기</a>`}
+            <button type="button" id="syncNowBtn" class="flex-1 h-10 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700">지금 새로고침</button>
+          </div>
+        `, body => {
+          body.querySelector('#closeModalBtn').addEventListener('click', closeModal);
+          body.querySelector('#syncNowBtn').addEventListener('click', async () => {
+            closeModal();
+            await checkHealth();
+            await fetchMonthEvents(state.selectedDate);
+            showToast('캘린더를 새로고침했어요.');
+          });
+          const lo = body.querySelector('#logoutBtn');
+          if (lo) lo.addEventListener('click', async () => {
+            await fetch('/auth/logout', { method: 'POST' });
+            state.googleConnected = false;
+            state.events = [];
+            closeModal();
+            render();
+            showToast('Google 연결을 해제했어요.');
+          });
+        });
+      }
+
+      // ----------------------------
+      // Global Listeners & Init
+      // ----------------------------
+      document.getElementById('refreshBtn').addEventListener('click', () => fetchMonthEvents(state.selectedDate));
+      document.getElementById('todayBtn').addEventListener('click', () => { state.selectedDate = TODAY_STR; fetchMonthEvents(TODAY_STR); });
+      document.getElementById('prevWeekBtn').addEventListener('click', () => {
+        const prevMonth = state.selectedDate.slice(0, 7);
+        state.selectedDate = addDays(state.selectedDate, -7);
+        if (state.selectedDate.slice(0, 7) !== prevMonth) fetchMonthEvents(state.selectedDate); else render();
+      });
+      document.getElementById('nextWeekBtn').addEventListener('click', () => {
+        const prevMonth = state.selectedDate.slice(0, 7);
+        state.selectedDate = addDays(state.selectedDate, 7);
+        if (state.selectedDate.slice(0, 7) !== prevMonth) fetchMonthEvents(state.selectedDate); else render();
+      });
+      document.getElementById('syncStatusBtn').addEventListener('click', openSyncModal);
+      document.getElementById('addEventTopBtn').addEventListener('click', () => {
+        const nextHalf = Math.ceil(getNowMinutesKst() / 30) * 30;
+        openEventModal({ date: state.selectedDate, startMin: Math.min(22 * 60, Math.max(START_HOUR * 60, nextHalf)), durationMin: 60, category: 'study' });
+      });
+
+      document.getElementById('coachForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const val = document.getElementById('coachInput').value.trim();
+        if (!val) return;
+        document.getElementById('coachInput').value = '';
+        sendCoachRequest('chat', val);
+      });
+
+      document.querySelectorAll('.routine-btn').forEach(btn => {
+        btn.addEventListener('click', () => sendCoachRequest(btn.dataset.routine, ''));
+      });
+      document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.mobileTab = btn.dataset.mobileTab; render(); });
+      });
+      document.querySelectorAll('.side-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.sideTab = btn.dataset.sideTab; render(); });
+      });
+      window.addEventListener('resize', () => { applyVisibility(); renderTimeline(); });
+
+      // Boot
+      (async () => {
+        render();
+        await checkHealth();
+        await fetchMonthEvents(state.selectedDate);
+        requestAnimationFrame(() => {
+          const scroller = document.getElementById('timelineScroll');
+          if (scroller) {
+            const targetH = Math.max(START_HOUR, Math.min(18, Math.floor(getNowMinutesKst() / 60) - 2));
+            scroller.scrollTop = (targetH - START_HOUR) * HOUR_HEIGHT;
+          }
+        });
+      })();
+    })();
+  </script>
+</body>
+</html>

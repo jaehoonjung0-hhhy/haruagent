@@ -47,6 +47,17 @@
     .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
     .spin { animation: spin 0.9s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes voicePulse {
+      0% { transform: scale(0.95); opacity: 0.75; }
+      70% { transform: scale(1.38); opacity: 0; }
+      100% { transform: scale(1.38); opacity: 0; }
+    }
+    @keyframes orbBreathe {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.07); }
+    }
+    .voice-pulse { animation: voicePulse 1.35s ease-out infinite; }
+    .orb-breathe { animation: orbBreathe 2.2s ease-in-out infinite; }
   </style>
 </head>
 <body class="font-sans antialiased">
@@ -126,6 +137,9 @@
         <!-- Coach View -->
         <div id="coachView" class="flex-1 min-h-0 flex flex-col">
           <div class="shrink-0 px-3 pt-2.5 pb-2 border-b border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-white">
+            <button id="startCallBtn" type="button" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-emerald-500 text-white hover:bg-emerald-600 shadow-sm active:scale-95 transition">
+              <i data-lucide="phone" class="w-3 h-3"></i><span>통화</span>
+            </button>
             <button type="button" data-routine="morning" class="routine-btn shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 active:scale-95 transition">☀️ 아침 브리핑</button>
             <button type="button" data-routine="evening" class="routine-btn shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 active:scale-95 transition">🌙 하루 회고</button>
             <button type="button" data-routine="weekly" class="routine-btn shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-brand-50 text-brand-700 border border-brand-200 hover:bg-brand-100 active:scale-95 transition">📊 주간 정리</button>
@@ -136,6 +150,9 @@
 
           <div class="shrink-0 p-2.5 bg-white border-t border-slate-100">
             <form id="coachForm" class="flex items-center gap-2">
+              <button id="micBtn" type="button" aria-label="음성으로 말하기" class="relative w-10 h-10 rounded-xl bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-600 active:scale-95 transition flex items-center justify-center shrink-0">
+                <i data-lucide="mic" class="w-4.5 h-4.5"></i>
+              </button>
               <input id="coachInput" type="text" autocomplete="off" placeholder="예) 빈 시간에 공부할 생각이야 / 다 끝냈어"
                 class="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[13px] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 focus:bg-white transition" />
               <button id="coachSendBtn" type="submit" aria-label="보내기" class="w-10 h-10 rounded-xl bg-brand-500 text-white hover:bg-brand-600 active:scale-95 transition flex items-center justify-center shrink-0 shadow-sm disabled:opacity-50">
@@ -175,6 +192,43 @@
     <div id="modalCard" class="relative w-full md:max-w-md max-h-[90dvh] bg-white rounded-t-3xl md:rounded-2xl shadow-2xl overflow-hidden flex flex-col sheet-enter">
       <div class="md:hidden pt-2.5 pb-1 flex justify-center shrink-0"><div class="w-10 h-1 rounded-full bg-slate-200"></div></div>
       <div id="modalBody" class="p-4 sm:p-5 overflow-y-auto safe-bottom"></div>
+    </div>
+  </div>
+
+  <!-- Hands-Free Voice Call Overlay -->
+  <div id="callOverlay" class="hidden fixed inset-0 z-[70] bg-slate-950 text-white flex flex-col justify-between p-6 safe-bottom">
+    <div class="flex items-center justify-between pt-2">
+      <div class="flex items-center gap-2">
+        <span id="callStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        <span id="callTimer" class="text-xs font-semibold text-slate-300 tracking-wider">00:00</span>
+      </div>
+      <span class="text-xs font-semibold text-slate-400">하루에이전트 음성 통화</span>
+    </div>
+
+    <div class="flex-1 flex flex-col items-center justify-center text-center px-2">
+      <div class="relative w-32 h-32 flex items-center justify-center mb-6">
+        <span id="callPulseRing" class="hidden absolute inset-0 rounded-full bg-brand-500/40 voice-pulse"></span>
+        <button id="callOrbBtn" type="button" aria-label="말하기 또는 끊고 말하기"
+          class="relative w-28 h-28 rounded-full bg-gradient-to-br from-brand-500 to-indigo-600 shadow-2xl shadow-brand-500/30 flex items-center justify-center active:scale-95 transition orb-breathe">
+          <i id="callOrbIcon" data-lucide="sparkles" class="w-11 h-11 text-white"></i>
+        </button>
+      </div>
+      <p id="callStateLabel" class="text-lg font-bold text-white">연결하는 중...</p>
+      <p id="callSubText" class="text-sm text-slate-300 mt-3 max-w-sm leading-relaxed min-h-[48px] whitespace-pre-line"></p>
+      <p id="callInterimText" class="text-xs text-brand-200 mt-2 min-h-[20px]"></p>
+      <button id="callActionBtn" type="button" class="hidden mt-5 px-5 py-2.5 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-lg active:scale-95 transition"></button>
+    </div>
+
+    <div class="flex items-center justify-center gap-6 pb-4">
+      <button id="callMuteBtn" type="button" aria-label="마이크 일시정지" class="w-14 h-14 rounded-full bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center active:scale-95 transition">
+        <i data-lucide="mic" class="w-6 h-6"></i>
+      </button>
+      <button id="callEndBtn" type="button" aria-label="통화 종료" class="w-16 h-16 rounded-full bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shadow-lg shadow-rose-500/30 active:scale-95 transition">
+        <i data-lucide="phone-off" class="w-7 h-7"></i>
+      </button>
+      <button id="callSpeakNowBtn" type="button" aria-label="지금 말하기" class="w-14 h-14 rounded-full bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center active:scale-95 transition">
+        <i data-lucide="volume-x" class="w-6 h-6"></i>
+      </button>
     </div>
   </div>
 
@@ -637,7 +691,10 @@
                   isAi ? 'bg-white text-slate-800 border border-slate-200/80 rounded-tl-md' : 'bg-brand-500 text-white rounded-tr-md'
                 }">${escapeHtml(m.text)}</div>
                 ${actHtml}
-                <div class="text-[10px] text-slate-400 mt-1 px-1">${m.time}</div>
+                <div class="text-[10px] text-slate-400 mt-1 px-1 flex items-center gap-2 ${isAi ? 'justify-start' : 'justify-end'}">
+                  <span>${m.time}</span>
+                  ${isAi ? `<button type="button" data-speak-msg="${escapeAttr(m.id)}" aria-label="음성으로 듣기" class="speak-msg-btn inline-flex items-center gap-0.5 text-slate-400 hover:text-brand-600 transition"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg><span>듣기</span></button>` : ''}
+                </div>
               </div>
             </div>
           `;
@@ -647,6 +704,13 @@
               Gemini 코치가 일정을 살피는 중...
             </div>
           </div>` : '');
+
+        box.querySelectorAll('.speak-msg-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const msg = state.messages.find(x => x.id === btn.dataset.speakMsg);
+            if (msg?.text) speakText(msg.text);
+          });
+        });
 
         box.querySelectorAll('.apply-action-btn').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -914,6 +978,258 @@
       }
 
       // ----------------------------
+      // Voice Input (STT), Read Aloud (TTS) & Hands-Free Call Mode
+      // ----------------------------
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      let activeRec = null;
+      let singleMicActive = false;
+      let callActive = false;
+      let callMuted = false;
+      let callTimerId = null;
+      let callSeconds = 0;
+      let callPendingAction = null;
+
+      function getKoreanVoice() {
+        const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+        return voices.find(v => /ko[-_]?KR/i.test(v.lang)) || voices.find(v => /ko/i.test(v.lang)) || null;
+      }
+
+      function stopSpeaking() {
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch {}
+        }
+      }
+
+      function speakText(text, onEnd = null) {
+        if (!('speechSynthesis' in window)) {
+          if (onEnd) onEnd();
+          return;
+        }
+        stopSpeaking();
+        const clean = String(text || '').replace(/[•*#`]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!clean) { if (onEnd) onEnd(); return; }
+        const utter = new SpeechSynthesisUtterance(clean);
+        utter.lang = 'ko-KR';
+        utter.rate = 1.04;
+        const koVoice = getKoreanVoice();
+        if (koVoice) utter.voice = koVoice;
+        utter.onend = () => { if (onEnd) onEnd(); };
+        utter.onerror = () => { if (onEnd) onEnd(); };
+        window.speechSynthesis.speak(utter);
+      }
+
+      function updateMicBtnUI(listening) {
+        const btn = document.getElementById('micBtn');
+        if (!btn) return;
+        btn.className = listening
+          ? 'relative w-10 h-10 rounded-xl bg-rose-500 text-white shadow-sm active:scale-95 transition flex items-center justify-center shrink-0'
+          : 'relative w-10 h-10 rounded-xl bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-600 active:scale-95 transition flex items-center justify-center shrink-0';
+      }
+
+      function stopRecognition() {
+        if (activeRec) {
+          try { activeRec.onend = null; activeRec.stop(); } catch {}
+          activeRec = null;
+        }
+      }
+
+      function toggleSingleVoiceInput() {
+        if (!SpeechRecognition) {
+          showToast('이 브라우저에서는 음성 인식을 지원하지 않아요. (Chrome 권장)');
+          return;
+        }
+        if (singleMicActive) {
+          singleMicActive = false;
+          stopRecognition();
+          updateMicBtnUI(false);
+          return;
+        }
+        stopSpeaking();
+        stopRecognition();
+        const input = document.getElementById('coachInput');
+        let finalTranscript = '';
+        const rec = new SpeechRecognition();
+        rec.lang = 'ko-KR';
+        rec.interimResults = true;
+        rec.continuous = false;
+        activeRec = rec;
+        singleMicActive = true;
+        updateMicBtnUI(true);
+        showToast('듣고 있어요... 말씀해 주세요');
+
+        rec.onresult = (e) => {
+          let interim = '';
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            const t = e.results[i][0].transcript;
+            if (e.results[i].isFinal) finalTranscript += t;
+            else interim += t;
+          }
+          input.value = (finalTranscript + interim).trim();
+        };
+        rec.onerror = (e) => {
+          if (e.error === 'not-allowed') showToast('마이크 권한을 허용해 주세요.');
+          else if (e.error !== 'no-speech') showToast('음성 인식 오류: ' + e.error);
+        };
+        rec.onend = () => {
+          const text = input.value.trim();
+          singleMicActive = false;
+          activeRec = null;
+          updateMicBtnUI(false);
+          if (text) {
+            input.value = '';
+            sendCoachRequest('chat', text);
+          }
+        };
+        try { rec.start(); } catch { singleMicActive = false; updateMicBtnUI(false); }
+      }
+
+      function setCallUI(label, subText = null, pulsing = false) {
+        const lbl = document.getElementById('callStateLabel');
+        const sub = document.getElementById('callSubText');
+        const ring = document.getElementById('callPulseRing');
+        const dot = document.getElementById('callStatusDot');
+        if (lbl) lbl.textContent = label;
+        if (sub && subText !== null) sub.textContent = subText;
+        if (ring) ring.classList.toggle('hidden', !pulsing);
+        if (dot) dot.className = `w-2.5 h-2.5 rounded-full ${callMuted ? 'bg-amber-400' : pulsing ? 'bg-emerald-400' : 'bg-brand-400'}`;
+      }
+
+      function updateCallActionBtn(action) {
+        callPendingAction = action || null;
+        const btn = document.getElementById('callActionBtn');
+        if (!btn) return;
+        if (action) {
+          btn.textContent = action.label || 'Google 캘린더에 반영';
+          btn.classList.remove('hidden');
+        } else {
+          btn.classList.add('hidden');
+        }
+      }
+
+      function startCallListening() {
+        if (!callActive || callMuted) return;
+        if (!SpeechRecognition) {
+          setCallUI('음성 인식 미지원', 'Chrome 브라우저에서 이용해 주세요.', false);
+          return;
+        }
+        stopRecognition();
+        const interimEl = document.getElementById('callInterimText');
+        if (interimEl) interimEl.textContent = '';
+        let finalTranscript = '';
+        const rec = new SpeechRecognition();
+        rec.lang = 'ko-KR';
+        rec.interimResults = true;
+        rec.continuous = false;
+        activeRec = rec;
+        setCallUI('듣는 중...', null, true);
+
+        rec.onresult = (e) => {
+          let interim = '';
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            const t = e.results[i][0].transcript;
+            if (e.results[i].isFinal) finalTranscript += t;
+            else interim += t;
+          }
+          if (interimEl) interimEl.textContent = (finalTranscript + interim).trim();
+        };
+        rec.onerror = (e) => {
+          if (e.error === 'not-allowed') {
+            setCallUI('마이크 권한 필요', '브라우저 설정에서 마이크를 허용해 주세요.', false);
+            callMuted = true;
+          }
+        };
+        rec.onend = () => {
+          activeRec = null;
+          if (!callActive) return;
+          const spoken = finalTranscript.trim() || (interimEl ? interimEl.textContent.trim() : '');
+          if (interimEl) interimEl.textContent = '';
+          if (spoken) {
+            runCallTurn('chat', spoken);
+          } else if (!callMuted) {
+            // Re-arm listening quietly after silence
+            setTimeout(() => { if (callActive && !callMuted && !activeRec) startCallListening(); }, 350);
+          }
+        };
+        try { rec.start(); } catch {}
+      }
+
+      async function runCallTurn(mode, userMessage) {
+        if (!callActive) return;
+        setCallUI('생각하는 중...', userMessage ? `“${userMessage}”` : '오늘 일정을 살피고 있어요...', false);
+        updateCallActionBtn(null);
+
+        if (userMessage) {
+          state.messages.push({ id: uid(), role: 'user', time: nowTimeKorean(), text: userMessage, proposedAction: null });
+          renderCoach();
+        }
+        try {
+          const res = await fetch('/api/coach', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode, message: userMessage }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'AI 응답 오류');
+          const reply = data.reply || '다시 한 번 말씀해 주시겠어요?';
+          state.messages.push({ id: uid(), role: 'ai', time: nowTimeKorean(), text: reply, proposedAction: data.proposedAction || null });
+          renderCoach();
+          if (!callActive) return;
+          updateCallActionBtn(data.proposedAction || null);
+          setCallUI('말하는 중...', reply, true);
+          speakText(reply, () => {
+            if (callActive && !callMuted) startCallListening();
+            else if (callActive) setCallUI('일시정지됨', null, false);
+          });
+        } catch (err) {
+          if (!callActive) return;
+          setCallUI('잠시 오류가 있었어요', err.message, false);
+          setTimeout(() => { if (callActive && !callMuted) startCallListening(); }, 1800);
+        }
+      }
+
+      function startVoiceCall() {
+        if (!SpeechRecognition) {
+          showToast('이 브라우저에서는 통화 모드를 지원하지 않아요. (Chrome 권장)');
+          return;
+        }
+        singleMicActive = false;
+        updateMicBtnUI(false);
+        stopSpeaking();
+        stopRecognition();
+
+        callActive = true;
+        callMuted = false;
+        callSeconds = 0;
+        document.getElementById('callOverlay').classList.remove('hidden');
+        document.getElementById('callTimer').textContent = '00:00';
+        if (callTimerId) clearInterval(callTimerId);
+        callTimerId = setInterval(() => {
+          callSeconds++;
+          const m = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+          const sec = String(callSeconds % 60).padStart(2, '0');
+          document.getElementById('callTimer').textContent = `${m}:${sec}`;
+        }, 1000);
+        if (window.lucide) lucide.createIcons({ root: document.getElementById('callOverlay') });
+
+        // Kick off with live morning briefing greeting
+        runCallTurn('morning', '');
+      }
+
+      function endVoiceCall() {
+        callActive = false;
+        callMuted = false;
+        updateCallActionBtn(null);
+        stopSpeaking();
+        stopRecognition();
+        if (callTimerId) { clearInterval(callTimerId); callTimerId = null; }
+        document.getElementById('callOverlay').classList.add('hidden');
+      }
+
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.onvoiceschanged = () => getKoreanVoice();
+      }
+
+      // ----------------------------
       // Global Listeners & Init
       // ----------------------------
       document.getElementById('refreshBtn').addEventListener('click', () => fetchMonthEvents(state.selectedDate));
@@ -932,6 +1248,43 @@
       document.getElementById('addEventTopBtn').addEventListener('click', () => {
         const nextHalf = Math.ceil(getNowMinutesKst() / 30) * 30;
         openEventModal({ date: state.selectedDate, startMin: Math.min(22 * 60, Math.max(START_HOUR * 60, nextHalf)), durationMin: 60, category: 'study' });
+      });
+
+      document.getElementById('micBtn').addEventListener('click', toggleSingleVoiceInput);
+      document.getElementById('startCallBtn').addEventListener('click', startVoiceCall);
+      document.getElementById('callEndBtn').addEventListener('click', endVoiceCall);
+      document.getElementById('callMuteBtn').addEventListener('click', () => {
+        callMuted = !callMuted;
+        const btn = document.getElementById('callMuteBtn');
+        btn.className = callMuted
+          ? 'w-14 h-14 rounded-full bg-amber-500 text-white flex items-center justify-center active:scale-95 transition'
+          : 'w-14 h-14 rounded-full bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center active:scale-95 transition';
+        if (callMuted) {
+          stopRecognition();
+          stopSpeaking();
+          setCallUI('일시정지됨', null, false);
+        } else {
+          startCallListening();
+        }
+      });
+      document.getElementById('callSpeakNowBtn').addEventListener('click', () => {
+        stopSpeaking();
+        callMuted = false;
+        startCallListening();
+      });
+      document.getElementById('callOrbBtn').addEventListener('click', () => {
+        stopSpeaking();
+        callMuted = false;
+        startCallListening();
+      });
+      document.getElementById('callActionBtn').addEventListener('click', async () => {
+        if (!callPendingAction) return;
+        const act = callPendingAction;
+        updateCallActionBtn(null);
+        await applyCoachAction(act);
+        if (callActive && !callMuted) {
+          speakText('네, Google 캘린더에 반영했어요.', () => startCallListening());
+        }
       });
 
       document.getElementById('coachForm').addEventListener('submit', e => {
